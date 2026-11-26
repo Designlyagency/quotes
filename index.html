@@ -286,6 +286,9 @@ input[type=text],input[type=number],input[type=email],input[type=password],input
 .qlogos{display:grid;grid-template-columns:repeat(4,1fr);border-bottom:1px solid #e6e6e6}
 .qlogos>div{height:74px;display:flex;align-items:center;justify-content:center;padding:8px 14px;border-left:1px solid #e6e6e6}
 .qlogos>div:nth-child(4n){border-left:0}.qlogos img{max-width:100%;max-height:100%;object-fit:contain}
+.qinfo{margin-top:16px;border:1.5px dashed var(--a);background:var(--t);border-radius:6px;padding:12px 14px}
+.qrates{display:flex;gap:10px;margin-top:8px}.qrates>div{flex:1;background:#fff;border:1px solid var(--line);border-radius:4px;padding:8px;text-align:center}
+.qrates b{display:block;font-size:22px;color:var(--p);line-height:1.2}.qrates span{font-size:11.5px;color:#444}
 </style>
 </head>
 <body>
@@ -913,6 +916,14 @@ function buildBlocks(q, S2, img2) {
     if (it.kind === "ads") h += `<div class="qnote">أتعاب إنشاء وإدارة الحملة: <b>${fmt(it.fee)}%</b> من الميزانية الإعلانية (${fmt(r.net / (q.months > 1 ? q.months : 1))} ${cur}${q.months > 1 ? " شهريًا × " + q.months + " أشهر = " + fmt(r.net) + " " + cur : ""}${each})، وتشمل إعداد الإعلانات والمتابعة والتحسين.</div>`;
     add(`<div>${h}</div>`);
   });
+  if (q.adsInfo && q.adsInfo.show) {
+    const A = q.adsInfo;
+    add(`<div class="qinfo"><div class="qh3" style="margin-top:0"><span class="n">${esc(A.tag || "+")}</span>${esc(A.title || "خدمة الإعلانات الممولة")}</div>
+      <p class="qp" style="margin-top:2px">${rich(A.desc || "")}</p>
+      <div class="qrates">${(A.rates || []).map((r) => `<div><b>${esc(r.v)}</b><span>${esc(r.l)}</span></div>`).join("")}</div>
+      ${(A.bullets || []).length ? `<ul class="qul">${A.bullets.map((b) => `<li>${rich(b.replace(/^([^:：]{2,28})[:：]/, "**$1:**"))}</li>`).join("")}</ul>` : ""}
+      ${A.note ? `<div class="qnote" style="margin-top:6px"><b>ملاحظة:</b> ${esc(A.note)}</div>` : ""}</div>`);
+  }
   if (q.path && q.path.length) add(`<div class="qh3" style="font-size:14px">مسار النمو المقترح</div><div class="qchips">${q.path.map((p) => `<span>${esc(p)}</span>`).join("")}</div>`);
   const cs = q.curShort || (cur === "ريال" ? "ر.س" : cur);
   const noVat = C.vr === 0;
@@ -1817,6 +1828,8 @@ function stepTexts() {
     <label class="f"><span>مسار النمو (كلمة في كل سطر — اختياري)</span><textarea data-k="path" data-lines style="min-height:60px"></textarea></label></div>
     <div class="card"><h3>مراحل التنفيذ<span class="sp"></span><label class="muted"><input type="checkbox" id="autoPh" ${Q.autoPhases ? "checked" : ""}> تلقائي</label></h3>
     <textarea id="phs" style="min-height:120px" placeholder="الوسم | العنوان | الوصف"></textarea><p class="muted">سطر لكل مرحلة: الوسم | العنوان | الوصف</p></div>
+    <div class="card"><h3>الإعلانات الممولة (مرحلة لاحقة)<span class="sp"></span><label class="muted"><input type="checkbox" id="adsInf" ${Q.adsInfo && Q.adsInfo.show ? "checked" : ""}> إظهار في العرض</label></h3>
+    <p class="muted" style="margin:0">قسم توضيحي بنسب الإدارة (20% سوشيال / 30% جوجل آدز) — مش بيدخل في التكلفة ولا الدفعات.</p></div>
     <div class="card"><h3>الشروط والملاحظات<span class="sp"></span><label class="muted"><input type="checkbox" id="autoTm" ${Q.autoTerms ? "checked" : ""}> تلقائي</label></h3>
     <textarea id="tms" style="min-height:150px"></textarea></div>
     <div class="card"><h3>الختام</h3><label class="f"><span>جملة الختام</span><input type="text" data-k="closingTitle"></label>
@@ -1841,6 +1854,11 @@ function stepTexts() {
     Q.autoTerms = false;
     $("#autoTm").checked = false;
     Q.terms = tm.value.split("\n").map((s) => s.trim()).filter(Boolean);
+    dirty();
+  };
+  $("#adsInf").onchange = (e) => {
+    if (e.target.checked) Q.adsInfo = Object.assign(defaultAdsInfo(Q), Q.adsInfo || {}, { show: true });
+    else if (Q.adsInfo) Q.adsInfo.show = false;
     dirty();
   };
   $("#autoPh").onchange = (e) => {
@@ -1985,6 +2003,17 @@ function fillDefaults(q) {
   if (q.autoTerms || !q.terms.length) q.terms = defaultTerms(q);
   if (!q.duration) q.duration = defaultDuration(q);
   if (!q.no) q.no = makeNo(q);
+}
+function defaultAdsInfo(q) {
+  return {
+    show: true,
+    tag: "+",
+    title: "خدمة الإعلانات الممولة — مرحلة لاحقة",
+    desc: "بعد تجهيز الحسابات وانطلاق المحتوى، نُطلق الحملات الإعلانية الممولة لزيادة الوصول وجلب العملاء. **انطلاق الحملات يكون بناءً على جاهزية الحسابات والمنصات**، ويُتفق على الميزانية في حينها.",
+    rates: [{ v: "20%", l: "من الميزانية — حملات السوشيال ميديا" }, { v: "30%", l: "من الميزانية — إعلانات جوجل آدز" }],
+    bullets: ["الميزانية الإعلانية: تُدفع مباشرة للمنصات من حساب العميل، ولا تمر عبر حساب ديزاينلي.", "أتعاب الإدارة: تشمل إعداد الحملات والاستهداف والمتابعة والتحسين والتقارير."],
+    note: "هذه الخدمة لا تدخل ضمن قيمة العرض الحالي ولا جدول الدفعات، وتُفوتر عند إطلاقها."
+  };
 }
 function cats(q) {
   const s = new Set(q.items.map((i) => i.cat));
