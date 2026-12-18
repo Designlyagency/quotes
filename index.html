@@ -744,7 +744,7 @@ const DEFAULT_TPL = {
   payKick: "الدفعات",
   payTitle: "جدول الدفعات — شامل الضريبة",
   payLead: "دفعات مرتبطة بمراحل اعتماد واضحة، وكل دفعة موضّحة قبل الضريبة وبعدها.",
-  adsNote: "الميزانيات الإعلانية ({budget} ر.س) خارج دفعات ديزاينلي، ويدفعها العميل للمنصات مباشرة من حسابه؛ ولا تمر عبر حساب ديزاينلي، وتخضع لأي رسوم أو ضرائب تصدرها المنصة.",
+  adsNote: "الميزانيات الإعلانية (بإجمالي {budget}) خارج دفعات ديزاينلي، ويدفعها العميل للمنصات مباشرة من حسابه؛ ولا تمر عبر حساب ديزاينلي، وتخضع لأي رسوم أو ضرائب تصدرها المنصة.",
   phKick: "التنفيذ والتسليم",
   phTitle: "رحلة واضحة من الفكرة إلى النتائج",
   phLead: "",
@@ -1171,6 +1171,8 @@ const Store = {
     return s.docs.map((d) => Object.assign({ id: d.id }, d.data()));
   }
 };
+const CURS = { "ريال": "ر.س", "جنيه": "ج.م", "يورو": "€", "ريال عماني": "ر.ع", "دولار": "$", "درهم": "د.إ" };
+const curS = (q) => q && q.curShort || CURS[q && q.currency || "ريال"] || q && q.currency || "ر.س";
 const IMG = {};
 const img = (id) => id && IMG[id] || "";
 async function putImage(dataUrl) {
@@ -1374,7 +1376,7 @@ function showList(filter = "") {
     var _a, _b, _c;
     const c = computeQuote(q);
     return `<div class="card qitem"><div class="lg">${((_a = q.client) == null ? void 0 : _a.logoImg) && IMG[q.client.logoImg] ? `<img src="${IMG[q.client.logoImg]}">` : esc((((_b = q.client) == null ? void 0 : _b.name) || "?").slice(0, 1))}</div>
-      <div class="in"><b>${esc(((_c = q.client) == null ? void 0 : _c.name) || "بدون اسم")}</b><span class="muted">${esc(q.no || "")} • ${esc(fmtDate(q.date))} • ${fmt(c.gross)} ر.س</span>
+      <div class="in"><b>${esc(((_c = q.client) == null ? void 0 : _c.name) || "بدون اسم")}</b><span class="muted">${esc(q.no || "")} • ${esc(fmtDate(q.date))} • ${fmt(c.gross)} ${curS(q)}</span>
       <div><span class="st ${q.status || ""}">${{ sent: "تم الإرسال", won: "تم القبول", lost: "مرفوض" }[q.status] || "مسودة"}</span></div></div>
       <div class="acts"><button class="btn sm pri" onclick="location.hash='q/${q.id}'">فتح وتعديل</button>
       <button class="btn sm" onclick="dupQuote('${q.id}')">نسخ</button></div></div>`;
@@ -1491,7 +1493,7 @@ function renderEditor() {
 function updDock() {
   if (!Q) return;
   const c = computeQuote(Q);
-  const cs = Q.curShort || ((Q.currency || "ريال") === "ريال" ? "ر.س" : Q.currency);
+  const cs = curS(Q);
   $("#dockTot").innerHTML = `<b>${fmt(c.gross)} ${cs}</b><span>${c.vr ? "شامل الضريبة • " : ""}${c.rows.length} خدمة${c.budgets ? " • ميزانيات " + fmt(c.budgets) : ""}</span>`;
 }
 function bindFields(root, obj, onChange) {
@@ -1538,14 +1540,21 @@ function stepClient() {
     <label class="f"><span>التاريخ</span><input type="date" data-q="date"></label></div>
     <div class="row"><label class="f"><span>الحالة</span><select data-q="status"><option value="">مسودة</option><option value="sent">تم الإرسال</option><option value="won">تم القبول</option><option value="lost">مرفوض</option></select></label>
     <label class="f"><span>الأسعار المدخلة</span><select data-q="pricesIncludeVat"><option value="">قبل الضريبة</option><option value="1">شاملة الضريبة</option></select></label></div>
+    <div class="row"><label class="f"><span>العملة</span><select data-q="currency"><option>ريال</option><option>جنيه</option><option>يورو</option><option>ريال عماني</option><option>دولار</option><option>درهم</option></select></label>
+    <label class="f"><span>الضريبة %</span><input type="number" inputmode="decimal" data-q="vatRate"></label></div>
   </div>
   <button class="btn gold full hero-btn" onclick="STEP='services';renderEditor();scrollTo(0,0)">التالي: اختيار الخدمات ←</button>`;
   bindFields($("#stepBody"), c, () => dirty());
   $$("[data-q]").forEach((el) => {
     const k = el.dataset.q;
-    el.value = k === "pricesIncludeVat" ? Q[k] ? "1" : "" : Q[k] || "";
+    el.value = k === "pricesIncludeVat" ? Q[k] ? "1" : "" : k === "vatRate" ? Q.vatRate != null ? Q.vatRate : 15 : k === "currency" ? Q.currency || "ريال" : Q[k] || "";
     el.oninput = () => {
-      Q[k] = k === "pricesIncludeVat" ? !!el.value : el.value;
+      if (k === "pricesIncludeVat") Q[k] = !!el.value;
+      else if (k === "vatRate") Q.vatRate = +el.value || 0;
+      else if (k === "currency") {
+        Q.currency = el.value;
+        Q.curShort = CURS[el.value] || el.value;
+      } else Q[k] = el.value;
       dirty();
     };
   });
@@ -1626,12 +1635,12 @@ function renderSelItems() {
   box.innerHTML = Q.items.map((it, i) => {
     const r = C.rows.find((x) => x.it.uid === it.uid) || { net: 0, gross: 0 };
     return `<div class="svc on" data-u="${it.uid}"><div class="hd"><div class="nm">${i + 1}. ${esc(it.title || it.name)}</div>
-      <div class="pr">${fmt(r.gross)} شامل</div></div>
+      <div class="pr">${fmt(r.gross)} ${curS(Q)}${r.vat ? " شامل" : ""}</div></div>
       <div class="bd">
         <label class="f"><span>العنوان في العرض</span><input type="text" data-k="title" placeholder="${esc(it.name)}"></label>
-        ${it.kind === "ads" ? `<div class="row"><label class="f"><span>ميزانية المنصة (ر.س)</span><input type="number" inputmode="decimal" data-k="budget"></label>
+        ${it.kind === "ads" ? `<div class="row"><label class="f"><span>ميزانية المنصة (${curS(Q)})</span><input type="number" inputmode="decimal" data-k="budget"></label>
           <label class="f"><span>نسبة الإدارة %</span><input type="number" inputmode="decimal" data-k="fee"></label></div>
-          <div class="row"><label class="f"><span>المنصة</span><input type="text" data-k="platform"></label><label class="f"><span>هدف الحملة</span><input type="text" data-k="objective" placeholder="نمو المتابعين / مبيعات / طلبات حجز"></label></div>` : `<div class="row"><label class="f"><span>السعر (ر.س)${Q.pricesIncludeVat ? " شامل" : " قبل الضريبة"}</span><input type="number" inputmode="decimal" data-k="price"></label>
+          <div class="row"><label class="f"><span>المنصة</span><input type="text" data-k="platform"></label><label class="f"><span>هدف الحملة</span><input type="text" data-k="objective" placeholder="نمو المتابعين / مبيعات / طلبات حجز"></label></div>` : `<div class="row"><label class="f"><span>السعر (${curS(Q)})${Q.vatRate ? Q.pricesIncludeVat ? " شامل" : " قبل الضريبة" : ""}</span><input type="number" inputmode="decimal" data-k="price"></label>
           <label class="f"><span>النوع</span><select data-k="kind"><option value="fixed">مرة واحدة</option><option value="monthly">شهري</option></select></label></div>`}
         <label class="f"><span>الاسم المختصر في جدول التكلفة (اختياري)</span><input type="text" data-k="short"></label>
         <label class="f"><span>الوصف</span><textarea data-k="desc"></textarea></label>
@@ -1772,8 +1781,8 @@ function stepPayments() {
   const box = $("#pays");
   box.innerHTML = C.pays.map((p, i) => {
     const P = Q.payments[i], last = i === Q.payments.length - 1;
-    return `<div class="pay" data-i="${i}"><div class="row" style="align-items:center"><div class="amt">${fmt(p.gross)} ر.س</div>
-      <span class="muted" style="flex:none">قبل الضريبة ${fmt(p.net)} + ضريبة ${fmt(p.vat)}</span></div>
+    return `<div class="pay" data-i="${i}"><div class="row" style="align-items:center"><div class="amt">${fmt(p.gross)} ${curS(Q)}</div>
+      ${p.vat ? `<span class="muted" style="flex:none">قبل الضريبة ${fmt(p.net)} + ضريبة ${fmt(p.vat)}</span>` : ""}</div>
       <label class="f" style="margin-top:8px"><input type="text" data-pk="label" value="${esc(P.label || "")}" placeholder="الدفعة ${i + 1} | الموعد"></label>
       <div class="br">${esc(paymentBreakdown(p, C.rows.filter((r) => r.net > 0).length))}</div>
       ${last ? '<p class="muted">المتبقي تلقائياً</p>' : `<div class="row" style="margin-top:8px"><select data-pk="mode"><option value="pct">نسبة موحدة لكل الخدمات</option><option value="custom">نسبة لكل خدمة</option></select>
